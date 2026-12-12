@@ -58,7 +58,7 @@ jobs:
           cargo build --release --target aarch64-apple-darwin
           mkdir -p dist
           for g in sky-hopper bubble-garden maze-dash; do
-            name=$(echo "$g" | sed -E 's/(^|-)([a-z])/\1\u\2/g; s/-/ /g')
+            case "$g" in sky-hopper) name="Sky Hopper";; bubble-garden) name="Bubble Garden";; maze-dash) name="Maze Dash";; esac
             app="pkg/$name.app/Contents"
             mkdir -p "$app/MacOS"
             lipo -create "target/x86_64-apple-darwin/release/$g" "target/aarch64-apple-darwin/release/$g" -output "$app/MacOS/$g"
