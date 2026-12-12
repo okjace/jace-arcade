@@ -1,0 +1,82 @@
+# Builds the three games for Windows, Mac and Linux when a v* tag is pushed, and puts them on the release.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            sys: linux
+          - os: windows-latest
+            sys: windows
+          - os: macos-latest
+            sys: macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.sys == 'macos' && 'x86_64-apple-darwin,aarch64-apple-darwin' || '' }}
+      - name: Linux libraries
+        if: matrix.sys == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxi-dev libgl1-mesa-dev libasound2-dev
+      - name: Test
+        if: matrix.sys == 'linux'
+        run: cargo test --release
+      - name: Build (Linux)
+        if: matrix.sys == 'linux'
+        shell: bash
+        run: |
+          cargo build --release
+          mkdir -p dist
+          for g in sky-hopper bubble-garden maze-dash; do
+            mkdir -p "pkg/$g" && cp "target/release/$g" "pkg/$g/" && chmod +x "pkg/$g/$g"
+            tar -czf "dist/$g-linux.tar.gz" -C pkg "$g"
+          done
+      - name: Build (Windows)
+        if: matrix.sys == 'windows'
+        shell: pwsh
+        run: |
+          cargo build --release
+          New-Item -ItemType Directory -Force dist | Out-Null
+          foreach ($g in "sky-hopper", "bubble-garden", "maze-dash") {
+            New-Item -ItemType Directory -Force "pkg/$g" | Out-Null
+            Copy-Item "target/release/$g.exe" "pkg/$g/"
+            Compress-Archive -Path "pkg/$g" -DestinationPath "dist/$g-windows.zip" -Force
+          }
+      - name: Build (Mac, Intel and Apple chips)
+        if: matrix.sys == 'macos'
+        shell: bash
+        run: |
+          cargo build --release --target x86_64-apple-darwin
+          cargo build --release --target aarch64-apple-darwin
+          mkdir -p dist
+          for g in sky-hopper bubble-garden maze-dash; do
+            name=$(echo "$g" | sed -E 's/(^|-)([a-z])/\1\u\2/g; s/-/ /g')
+            app="pkg/$name.app/Contents"
+            mkdir -p "$app/MacOS"
+            lipo -create "target/x86_64-apple-darwin/release/$g" "target/aarch64-apple-darwin/release/$g" -output "$app/MacOS/$g"
+            cat > "$app/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleName</key><string>$name</string>
+            <key>CFBundleExecutable</key><string>$g</string>
+            <key>CFBundleIdentifier</key><string>company.jace.$g</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>${GITHUB_REF_NAME#v}</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          PLIST
+            codesign --force --deep -s - "pkg/$name.app"
+            (cd pkg && ditto -c -k --keepParent "$name.app" "../dist/$g-macos.zip")
+          done
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*

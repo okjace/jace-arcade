@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["jace-play", "sky-hopper", "bubble-garden", "maze-dash"]
+
+[workspace.dependencies]
+macroquad = { version = "0.4", default-features = false }
+ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = true

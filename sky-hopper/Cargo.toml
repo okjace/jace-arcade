@@ -1,0 +1,8 @@
+[package]
+name = "sky-hopper"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies]
+macroquad = { workspace = true }
+jace-play = { path = "../jace-play" }
